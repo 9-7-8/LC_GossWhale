@@ -119,7 +119,7 @@ namespace GossWhale
                 Check(mech.GlowingMaterials >= 1, "has glowing parts", mech.GlowingMaterials.ToString());
                 Check(mech.SwimBones >= 4, "has spine and fluke bones to swim with", mech.SwimBones.ToString());
                 var box = whale.transform.Find("Collision");
-                Check(box != null && box.position.y - whale.transform.position.y > Plugin.CruiseHeight.Value - Plugin.HeightDrift.Value - 1f, "its hit box flies with it");
+                Check(box != null && Mathf.Abs(box.position.y - whale.transform.position.y - mech.Lift) < 2.5f, "its hit box flies with it", box != null ? $"hit box {box.position.y - whale.transform.position.y:0.0} m up, lift {mech.Lift:0.0} m" : "no hit box");
                 Face(whale.transform.position + Vector3.up * mech.Lift);
                 yield return Picture("cruising");
                 var c1 = mech.GlowNow;

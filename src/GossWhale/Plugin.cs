@@ -19,7 +19,7 @@ namespace GossWhale
     [BepInDependency(MonsterFramework.Plugin.Guid)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.gosswhale", Name = "Goss Whale", Version = "0.1.1";
+        public const string Guid = "nine78.gosswhale", Name = "Goss Whale", Version = "0.1.2";
         internal static ManualLogSource Log;
         internal static MonsterType Type;
 

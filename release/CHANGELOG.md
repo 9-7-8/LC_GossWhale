@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+- Its slow up-and-down drift follows the network's shared clock, so every player sees it at the same height (a joiner
+  saw it 2.8 m lower than the host).
+- Tested with two players over LAN (two copies on one PC): same size, height and glow colour on both; a joiner's hit
+  makes it go after the joiner only.
+
 ## 0.1.1
 - Sounds: two whale songs it sings now and then while calm, and a call when it turns on someone (from Pixabay).
 

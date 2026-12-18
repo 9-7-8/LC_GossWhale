@@ -150,7 +150,9 @@ namespace GossWhale
         float WantLift(out float speed)
         {
             speed = Plugin.ClimbSpeed.Value;
-            float cruise = Plugin.CruiseHeight.Value + Mathf.Sin(Time.time * 0.11f + phase) * Plugin.HeightDrift.Value;
+            // the network's shared clock (as the glow), so every computer has it at the same height (Time.time put a joiner's 2.8 m off)
+            float now = NetworkManager.Singleton != null ? (float)NetworkManager.Singleton.ServerTime.Time : Time.time;
+            float cruise = Plugin.CruiseHeight.Value + Mathf.Sin(now * 0.11f + phase) * Plugin.HeightDrift.Value;
             if (mode == Resting) return 0f;
             if (mode != Angry) return cruise;
             Vector3? at = null;

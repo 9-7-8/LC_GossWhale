@@ -20,7 +20,7 @@ of the crew is safe to watch.
 
 - **Sings while it drifts**, and calls out when it turns on someone.
 
-Pre-release: tested by us in solo runs, not yet with two players.
+Pre-release: tested by us in solo and two-copy LAN runs, not yet in a full play session.
 
 ## Credits
 

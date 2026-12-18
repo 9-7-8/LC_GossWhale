@@ -18,7 +18,7 @@ namespace GossWhale
     /// down at the player; an Old Bird's blast (if an Old Bird can be spawned) makes it go after the Old Bird; and it dies and
     /// falls. Lines "GW FACT/PASS/FAIL"; the totals in BepInEx/gw-selftest.txt; pictures BepInEx/gw-N-*.png. Never touches
     /// the player: the hits are checked through the mechanic's own decision, and it's killed before it reaches them.</summary>
-    internal static class WhaleSelfTest
+    internal static partial class WhaleSelfTest
     {
         static int passes, fails, pictures;
         static bool Has(string a) => Environment.GetCommandLineArgs().Contains(a);
@@ -38,7 +38,7 @@ namespace GossWhale
             Fact("self-test armed");
         }
 
-        class Runner : MonoBehaviour
+        partial class Runner : MonoBehaviour
         {
             bool started;
             static PlayerControllerB Me => StartOfRound.Instance.localPlayerController;
@@ -48,7 +48,8 @@ namespace GossWhale
                 var sor = StartOfRound.Instance;
                 if (started || sor == null || Me == null || !sor.shipHasLanded || RoundManager.Instance == null || !RoundManager.Instance.dungeonCompletedGenerating) return;
                 started = true;
-                StartCoroutine(Run());
+                // two copies on LAN (Modpack Builder's lan.py): the host and the joiner each run their half (WhaleSelfTest.Lan.cs)
+                StartCoroutine(Has("--mb-lan-host") ? LanHost() : Has("--mb-lan-join") ? LanJoin() : Run());
             }
 
             IEnumerator Picture(string name)
@@ -73,9 +74,13 @@ namespace GossWhale
             static EnemyAI SpawnAhead(EnemyType t, float ahead, float side = 0f)
             {
                 var at = Me.transform.position + Me.transform.forward * ahead + Me.transform.right * side;
-                if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 10f, UnityEngine.AI.NavMesh.AllAreas)) at = hit.position;
+                if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 20f, UnityEngine.AI.NavMesh.AllAreas)) at = hit.position;
                 var r = RoundManager.Instance.SpawnEnemyGameObject(at, 0f, -1, t);
-                return r.TryGet(out var no) ? no.GetComponent<EnemyAI>() : null;
+                // the game returns the prefab's NetworkObject, which isn't always on the same object as the EnemyAI (the Old Bird's)
+                if (!r.TryGet(out var no)) { Fact($"spawning {t.enemyName}: no network object came back"); return null; }
+                var ai = no.GetComponent<EnemyAI>() ?? no.GetComponentInChildren<EnemyAI>() ?? no.GetComponentInParent<EnemyAI>();
+                if (ai == null) Fact($"spawning {t.enemyName}: no EnemyAI on {no.name}");
+                return ai;
             }
 
             static GossWhaleMechanic Mech(MonsterAI m) => m != null ? m.Mechanic as GossWhaleMechanic : null;
@@ -163,7 +168,7 @@ namespace GossWhale
                 if (radType == null) Fact("no Old Bird to spawn: skipped the Old Bird checks");
                 else
                 {
-                    var bird = SpawnAhead(radType, 60f, 25f);
+                    var bird = SpawnAhead(radType, 40f, 25f);
                     yield return new WaitForSeconds(2f);
                     if (bird == null) Fact("the Old Bird didn't spawn: skipped");
                     else

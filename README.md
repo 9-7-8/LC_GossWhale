@@ -7,7 +7,7 @@ Nothing hunts it and it hunts nothing, until something hurts it. Then it follows
 Old Bird whose missile caught it), slowly, and hits about as hard as a Thumper. Its markings and its glow organ slowly
 cycle through the colours. It adds nothing to a moon's monster budget.
 
-**Sounds (0.1.1):** two whale songs it sings now and then while calm (every 15–35 s, heard up to 70 m away) and a call when it turns on someone. Tested solo only so far.
+**Sounds (0.1.1):** two whale songs it sings now and then while calm (every 15–35 s, heard up to 70 m away) and a call when it turns on someone. Tested solo and over LAN (two game copies on one PC); nobody has played it with a second person yet.
 
 ## What it does
 
@@ -49,7 +49,7 @@ All in `nine78.gosswhale.cfg` (LethalConfig shows every one): Size (`LengthVsShi
 | `src/GossWhale/Plugin.cs` | The monster spec (Neutral hunt style, power 0, outside) and every setting. |
 | `src/GossWhale/GossWhaleMechanic.cs` | A `MonsterMechanic`: flying height, resting, anger and blame, sizing to the ship, glow colours and light, swim wave on the spine and fluke bones, falling when it dies. |
 | `src/GossWhale/Patches.cs` | The two Harmony patches below. |
-| `src/GossWhale/WhaleSelfTest.cs` | Debug builds only: `--gw-test` (never in a release; the packager checks). |
+| `src/GossWhale/WhaleSelfTest.cs`, `WhaleSelfTest.Lan.cs` | Debug builds only: `--gw-test` solo, and its LAN half with Modpack Builder's `lan.py` (`--mb-lan-host` / `--mb-lan-join`). Never in a release; the packager checks. |
 | `tools/prep_whale.py` | Blender: applies the body's Mirror and Subdivision, decimates the glow organ to 4,000 triangles, bakes where the skin glows into `whale_skin_emit.png`, renames `Bone.006` to `Head`, exports `model/Whale.fbx`. |
 | `tools/cut_whale_sounds.py` | ffmpeg: cuts the Pixabay downloads into `idle_*.ogg` and `notice.ogg` (mono, about -18 LUFS, Vorbis, slow fades). The two songs are 3.7 s and 8.2 s, so each makes one clip (`--per-song 1 --idle-min 3`). |
 | `tools/build.sh` | The asset bundle (Unity, through Monster Framework's `build_monster.sh`), then the DLL. |
@@ -82,7 +82,14 @@ The build report should say the skin's glow comes from "the model's emissive map
 spawned, has its mechanic, about half the ship long, floats at cruise height, has glowing parts, has spine and fluke
 bones, hit box flies with it, glow changes colour, leaves the player alone, touch hurts nobody while calm, a blast
 against its body hurts it, nobody to blame keeps it calm, angry at the player who set it off, everyone knows who, its
-touch hurts that player for 40, comes down at the player, (with an Old Bird) goes after the Old Bird, dies, falls.
+touch hurts that player for 40, comes down at the player, an Old Bird's blast makes it go after the Old Bird and it
+heads for it, dies, falls. Modpack Harmonizer's outside hold removes an Old Bird spawned early in the day, so the test
+profile sets its "Never hold" to RadMech.
+
+LAN (two copies, host and joiner both with `--gw-test`): the host spawns a whale and sends the joiner its id, length,
+hit box position and glow colour; the joiner checks it sees the same whale at the same size, height (within 1.5 m) and
+colour; the joiner hits it once; on both copies it's angry at the joiner, chases the joiner and not the host, and its
+touch hurts only the joiner; both see it die.
 
 | Run | Date | Build | Result |
 |---|---|---|---|
@@ -91,9 +98,13 @@ touch hurts that player for 40, comes down at the player, (with an Old Bird) goe
 | 3 | 2026-12-17 | 0.1.0 dev, Glow = Map | 19/19, but the whale was 39.8 m long: the ship measure counted the hidden 79.6 m `FallOffShip` box. |
 | 4 | 2026-12-17 | 0.1.0 | **19/19.** Ship 23.8 m, whale 11.9 m, 12.7 m up; markings glowed magenta then yellow. No Old Bird spawned, so that check was skipped. |
 | 5 | 2026-12-17 | 0.1.1 (sounds), framework 0.1.14 | **19/19.** Sounds loaded (idle ×2, notice ×1); Glow = Map by default; ship 23.8 m, whale 11.9 m, 14.0 m up. Old Bird check skipped again. |
+| LAN 1 | 2026-12-17 | 0.1.1 + LAN test | Host 8/8, joiner 9/9, but the joiner saw it 2.8 m lower (its drift used each computer's own clock). |
+| LAN 2 | 2026-12-17 | 0.1.2 | **Host 8/8, joiner 9/9.** Same height on both (13.8 m). |
+| 7 | 2026-12-17 | 0.1.2 | **21/21**, the Old Bird checks included (it went after the Old Bird and closed in, 65 → 61 m). |
 
-Pictures and the GW lines are in `test-logs/2026-12-17-run4/` and `-run5/`. Not yet tested: two players over LAN, the
-Old Bird missile catch, and the sounds by ear in game (the clips were checked for level; the self-test doesn't listen).
+Pictures and the GW lines are in `test-logs/` (run4, run5, run7, lan1, lan2). The later pictures were taken from inside the
+ship, so they don't show the whale. Not yet tested: a real missile flying into it (the blame was tested with the blast),
+two people playing, and the sounds by ear in the game (the clips were checked for level; the self-test doesn't listen).
 
 ## Credits
 

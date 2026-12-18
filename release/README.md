@@ -18,10 +18,12 @@ of the crew is safe to watch.
 - **Every setting in LethalConfig:** size, height, resting, temper, glow. Works with Coroner and Extermination Crew
   through Monster Framework.
 
-Pre-release: **silent for now** (its songs come in 0.1.1), tested by us in solo runs, not yet with two players.
+- **Sings while it drifts**, and calls out when it turns on someone.
+
+Pre-release: tested by us in solo runs, not yet with two players.
 
 ## Credits
 
 Model: "Whale" by chakib2456 (https://sketchfab.com/3d-models/whale-93f64a510ae54502ac1a512874a62ebe), CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/); made into one mesh, glow baked into a mask, recoloured and animated in
-the game.
+the game. Sounds by DRAGON-STUDIO and RibhavAgrawal from Pixabay (Pixabay Content License); cut and faded.

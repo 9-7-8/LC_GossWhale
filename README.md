@@ -7,7 +7,7 @@ Nothing hunts it and it hunts nothing, until something hurts it. Then it follows
 Old Bird whose missile caught it), slowly, and hits about as hard as a Thumper. Its markings and its glow organ slowly
 cycle through the colours. It adds nothing to a moon's monster budget.
 
-**0.1.0 is a silent pre-release:** the whale has no sounds yet (they come in 0.1.1). Tested solo only so far.
+**Sounds (0.1.1):** two whale songs it sings now and then while calm (every 15–35 s, heard up to 70 m away) and a call when it turns on someone. Tested solo only so far.
 
 ## What it does
 
@@ -51,7 +51,7 @@ All in `nine78.gosswhale.cfg` (LethalConfig shows every one): Size (`LengthVsShi
 | `src/GossWhale/Patches.cs` | The two Harmony patches below. |
 | `src/GossWhale/WhaleSelfTest.cs` | Debug builds only: `--gw-test` (never in a release; the packager checks). |
 | `tools/prep_whale.py` | Blender: applies the body's Mirror and Subdivision, decimates the glow organ to 4,000 triangles, bakes where the skin glows into `whale_skin_emit.png`, renames `Bone.006` to `Head`, exports `model/Whale.fbx`. |
-| `tools/cut_whale_sounds.py` | ffmpeg: cuts the Pixabay downloads into `idle_*.ogg` and `notice.ogg` (for 0.1.1). |
+| `tools/cut_whale_sounds.py` | ffmpeg: cuts the Pixabay downloads into `idle_*.ogg` and `notice.ogg` (mono, about -18 LUFS, Vorbis, slow fades). The two songs are 3.7 s and 8.2 s, so each makes one clip (`--per-song 1 --idle-min 3`). |
 | `tools/build.sh` | The asset bundle (Unity, through Monster Framework's `build_monster.sh`), then the DLL. |
 | `tools/package_release.py` | Builds Release, checks there's no test code in the DLL, makes the Thunderstore-format zip. |
 
@@ -69,6 +69,7 @@ From Monster Framework it uses the Neutral hunt style, the `OnExplosion` mechani
 
 ```sh
 blender -b source/unzipped/source/whale.blend --python tools/prep_whale.py -- --out model   # whale_skin.png next to the .blend
+python -I tools/cut_whale_sounds.py --song source/sounds/song-haunting-whale-song-515260.mp3 --song source/sounds/song-creepy-whale-song-sfx-494309.mp3 --aggro source/sounds/aggro-whale-sound-effect-390902.mp3 --out model --per-song 1 --idle-min 3
 sh tools/build.sh
 python -I tools/package_release.py
 ```
@@ -89,15 +90,19 @@ touch hurts that player for 40, comes down at the player, (with an Old Bird) goe
 | 2 | 2026-12-17 | 0.1.0 dev | 2/3: the mechanic check ran a frame before the framework made the mechanic. |
 | 3 | 2026-12-17 | 0.1.0 dev, Glow = Map | 19/19, but the whale was 39.8 m long: the ship measure counted the hidden 79.6 m `FallOffShip` box. |
 | 4 | 2026-12-17 | 0.1.0 | **19/19.** Ship 23.8 m, whale 11.9 m, 12.7 m up; markings glowed magenta then yellow. No Old Bird spawned, so that check was skipped. |
+| 5 | 2026-12-17 | 0.1.1 (sounds), framework 0.1.14 | **19/19.** Sounds loaded (idle ×2, notice ×1); Glow = Map by default; ship 23.8 m, whale 11.9 m, 14.0 m up. Old Bird check skipped again. |
 
-Pictures and the GW lines from run 4 are in `test-logs/2026-12-17-run4/`. Not yet tested: two players over LAN, the
-Old Bird missile catch, sounds.
+Pictures and the GW lines are in `test-logs/2026-12-17-run4/` and `-run5/`. Not yet tested: two players over LAN, the
+Old Bird missile catch, and the sounds by ear in game (the clips were checked for level; the self-test doesn't listen).
 
 ## Credits
 
 - Model: "Whale" by chakib2456 (https://sketchfab.com/3d-models/whale-93f64a510ae54502ac1a512874a62ebe), licensed under
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: the mirrored, subdivided body made into one mesh,
   the glow organ simplified, the head bone renamed, the skin's glow baked into a mask, recoloured and animated in the game.
+- Sounds: "Haunting Whale Song" and "Creepy Whale Song SFX" by DRAGON-STUDIO, and "WHALE sound effect - no copyright" by
+  RibhavAgrawal, from Pixabay (https://pixabay.com/sound-effects/), under the Pixabay Content License (free to use in a
+  game; the sounds can't be sold or shared on their own). Cut, faded and evened out in loudness.
 
 ## Licence
 

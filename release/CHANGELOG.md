@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+- As long as the ship (about 24 m) by default: new setting Size / ShipLengths = 1 (the old LengthVsShip = 0.5 line in
+  settings files is no longer read).
+- It only comes down to rest where its body has room (not into the ship, buildings, rocks or a hillside); otherwise it
+  swims on and tries again a few seconds later.
+
 ## 0.1.2
 - Its slow up-and-down drift follows the network's shared clock, so every player sees it at the same height (a joiner
   saw it 2.8 m lower than the host).

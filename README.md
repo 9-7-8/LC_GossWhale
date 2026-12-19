@@ -23,8 +23,12 @@ cycle through the colours. It adds nothing to a moon's monster budget.
 | Other monsters | Don't hunt it: it uses the framework's Neutral hunt style, so the prey system skips it. |
 
 **Size:** every computer measures the ship from the game's own ship box (`StartOfRound.shipBounds`, 23.8 m long in v81)
-and scales the whale to `LengthVsShip` (0.5) of it: 11.9 m long, 3.3 m tall. `LengthMetres` overrides it. The log says
-`Goss Whale: ship … m long, whale … m long`.
+and scales the whale to `ShipLengths` (1, since 0.1.3; was `LengthVsShip` 0.5) of it: about 23.8 m long, 6.6 m tall.
+`LengthMetres` overrides it. The log says `Goss Whale: ship … m long, whale … m long`. Before it comes down to rest, the owner
+checks that its body fits on the ground there (`Physics.CheckBox` with the hit box, raised 0.6 m and trimmed 10% so the ground
+and small bumps don't count, against the game's colliders/room/default layers); if not, it swims on and tries again 6 s
+later, and logs `Goss Whale: no room to rest here`. Its belly cruises at `CruiseHeight` (14 m, ±2.5 m), well over the
+ship's roof; it comes lower only to rest and to dive at whoever hurt it.
 
 **Glow:** the skin's glowing markings (baked from the original material into a white-on-black emissive map, so any colour
 can be put on them) and the glow organ under the head cycle through the colours once every `ColourCycleSeconds` (40 s),
@@ -35,7 +39,7 @@ only the organ glows.
 
 ## Settings
 
-All in `nine78.gosswhale.cfg` (LethalConfig shows every one): Size (`LengthVsShip`, `LengthMetres`), Flight
+All in `nine78.gosswhale.cfg` (LethalConfig shows every one): Size (`ShipLengths`, `LengthMetres`), Flight
 (`CruiseHeight`, `HeightDrift`, `ClimbSpeed`, `DiveSpeed`, `DiveDistance`), Resting (`RestEveryMin/Max`,
 `RestTimeMin/Max`), Temper (`GrudgeSeconds`, `HitsOnMonsters`, `MonsterReach`, `BlastHits`, `BlastReach`,
 `BlameRadius`, `CatchMissiles`), Looks (`GlowStrength`, `ColourCycleSeconds`, `GlowSaturation`, `AngryCycleSpeed`,

@@ -89,7 +89,7 @@ namespace GossWhale
             {
                 Check(Plugin.Type != null && Plugin.Type.EnemyType != null, "registered");
                 if (Plugin.Type == null) yield break;
-                Fact($"settings: CruiseHeight {Plugin.CruiseHeight.Value}, LengthVsShip {Plugin.LengthVsShip.Value}, health {Plugin.Type.EnemyType.enemyPrefab.GetComponent<EnemyAI>()?.enemyHP}");
+                Fact($"settings: CruiseHeight {Plugin.CruiseHeight.Value}, ShipLengths {Plugin.LengthVsShip.Value}, health {Plugin.Type.EnemyType.enemyPrefab.GetComponent<EnemyAI>()?.enemyHP}");
                 // stand outside, 20-40 m from the ship, facing away from it
                 var ship = StartOfRound.Instance.elevatorTransform.position;
                 var spot = RoundManager.Instance.outsideAINodes.Where(n => n != null).Select(n => n.transform.position)
@@ -114,7 +114,9 @@ namespace GossWhale
                 // 1. size, flight, looks
                 Fact($"whale length {mech.Length:0.0} m, lift {mech.Lift:0.0} m, glowing materials {mech.GlowingMaterials}, swim bones {mech.SwimBones}");
                 var shipBox = StartOfRound.Instance.shipBounds.bounds.size; float shipLong = Mathf.Max(shipBox.x, shipBox.z);
-                Check(mech.Length > shipLong * 0.35f && mech.Length < shipLong * 0.65f, "about half the ship long", $"{mech.Length:0.0} m, ship box {shipLong:0.0} m");
+                float wantLong = shipLong * Plugin.LengthVsShip.Value;
+                Check(Plugin.LengthMetres.Value > 0f || (mech.Length > wantLong * 0.85f && mech.Length < wantLong * 1.15f), $"{Plugin.LengthVsShip.Value:0.##} ship lengths long", $"{mech.Length:0.0} m, ship box {shipLong:0.0} m");
+                Fact($"size: {mech.Length:0.0} m long, rests only where there's room ({mech.RoomChecks} room checks, {mech.RoomRefused} refused so far)");
                 Check(Mathf.Abs(mech.Lift - Plugin.CruiseHeight.Value) <= Plugin.HeightDrift.Value + 1f, "floats at cruise height", $"{mech.Lift:0.0} m");
                 Check(mech.GlowingMaterials >= 1, "has glowing parts", mech.GlowingMaterials.ToString());
                 Check(mech.SwimBones >= 4, "has spine and fluke bones to swim with", mech.SwimBones.ToString());

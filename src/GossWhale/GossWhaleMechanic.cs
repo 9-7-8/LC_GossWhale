@@ -21,7 +21,7 @@ namespace GossWhale
     ///   the player, or after the monster last hurt it.
     /// - Blasts: see Patches. A blast is blamed on the Old Bird whose missile it was, else the nearest player within BlameRadius
     ///   of it, else the nearest Old Bird within 60 m, else nobody (it doesn't get angry).
-    /// - Looks: sized in game to LengthVsShip of the ship; markings and glow organ cycle through the colours (faster and pulsing
+    /// - Looks: sized in game to ShipLengths of the ship (1 = as long as the ship); it only comes down to rest where its body has room; markings and glow organ cycle through the colours (faster and pulsing
     ///   while angry), with one soft light; body and flukes wave as it swims; falls out of the sky when it dies.</summary>
     public class GossWhaleMechanic : MonsterMechanic
     {
@@ -213,11 +213,38 @@ namespace GossWhale
             }
             if (mode == Angry) CalmDown();
             // calm: cruise, rest now and then
+            if (mode == Cruise && Time.time >= nextRestAt && !RoomToRest()) nextRestAt = Time.time + 6f;   // no room here: swim on, try again soon
             if (mode == Cruise && Time.time >= nextRestAt) { SetMode(Resting); restUntil = Time.time + Plugin.CruiseHeight.Value / Mathf.Max(0.2f, Plugin.ClimbSpeed.Value) + Random.Range(Plugin.RestTimeMin.Value, Mathf.Max(Plugin.RestTimeMin.Value, Plugin.RestTimeMax.Value)); }
             if (mode == Resting && Time.time >= restUntil) SetMode(Rising);
             if (mode == Rising && lift >= Plugin.CruiseHeight.Value - Plugin.HeightDrift.Value - 0.5f) { SetMode(Cruise); nextRestAt = Time.time + Random.Range(Plugin.RestEveryMin.Value, Mathf.Max(Plugin.RestEveryMin.Value, Plugin.RestEveryMax.Value)); }
             m.SpeedBoost = mode == Resting ? 0f : mode == Rising ? 0.4f : 1f;
             return false;
+        }
+
+        internal int RoomChecks, RoomRefused;
+
+        /// <summary>Owner: whether its body fits on the ground right here: the hit box (the body's size) brought down to the
+        /// ground, raised a little and trimmed a little so the ground under it and small bumps don't count, must touch nothing
+        /// solid (the ship, buildings, rocks, trees, steep ground). At ship size the body is about 24 m long and 6.6 m tall, and
+        /// it lay inside the ship or a hillside before.</summary>
+        bool RoomToRest()
+        {
+            RoomChecks++;
+            if (box == null || collision == null) return true;
+            try
+            {
+                var sor = StartOfRound.Instance;
+                int mask = sor != null ? sor.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+                var root = Monster.transform;
+                var localCentre = collisionRest + box.center;
+                var half = Vector3.Scale(box.size, collision.lossyScale) * 0.5f;
+                half = new Vector3(half.x * 0.9f, Mathf.Max(0.1f, half.y - 0.6f), half.z * 0.9f);
+                var centre = root.TransformPoint(localCentre) + Vector3.up * 0.6f;
+                bool free = !Physics.CheckBox(centre, half, collision.rotation, mask, QueryTriggerInteraction.Ignore);
+                if (!free) { RoomRefused++; if (RoomRefused <= 3 || RoomRefused % 20 == 0) Plugin.Log.LogInfo($"Goss Whale: no room to rest here (refused {RoomRefused} times), swimming on"); }
+                return free;
+            }
+            catch (System.Exception x) { Plugin.Log.LogWarning("Goss Whale: room check failed, resting anyway: " + x.Message); return true; }
         }
 
         void CalmDown()

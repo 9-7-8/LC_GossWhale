@@ -19,7 +19,7 @@ namespace GossWhale
     [BepInDependency(MonsterFramework.Plugin.Guid)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.gosswhale", Name = "Goss Whale", Version = "0.1.2";
+        public const string Guid = "nine78.gosswhale", Name = "Goss Whale", Version = "0.1.3";
         internal static ManualLogSource Log;
         internal static MonsterType Type;
 
@@ -39,8 +39,10 @@ namespace GossWhale
             Log = Logger;
             var c = Config;
             // size: her spec, "about half as long as the ship"
-            LengthVsShip = c.Bind("Size", "LengthVsShip", 0.5f, new ConfigDescription("How long the whale is, as a share of the ship's length (measured in game; 0.5 = half the ship).", new AcceptableValueRange<float>(0.1f, 2f)));
-            LengthMetres = c.Bind("Size", "LengthMetres", 0f, new ConfigDescription("Length in metres. 0 = use LengthVsShip.", new AcceptableValueRange<float>(0f, 60f)));
+            // 0.1.3, her words 2026-12-18: "the goss whale needs to be WAY bigger, like the size of the ship". A new key, so
+            // settings files that saved the old LengthVsShip = 0.5 pick up the new default (the old line is left unread)
+            LengthVsShip = c.Bind("Size", "ShipLengths", 1f, new ConfigDescription("How long the whale is, in ship lengths (measured in game; 1 = as long as the ship, about 24 m).", new AcceptableValueRange<float>(0.1f, 2f)));
+            LengthMetres = c.Bind("Size", "LengthMetres", 0f, new ConfigDescription("Length in metres. 0 = use ShipLengths.", new AcceptableValueRange<float>(0f, 60f)));
             // flight
             CruiseHeight = c.Bind("Flight", "CruiseHeight", 14f, new ConfigDescription("How high it floats while calm, in metres above the ground under it.", new AcceptableValueRange<float>(3f, 40f)));
             HeightDrift = c.Bind("Flight", "HeightDrift", 2.5f, new ConfigDescription("How far its height slowly drifts up and down, in metres.", new AcceptableValueRange<float>(0f, 10f)));

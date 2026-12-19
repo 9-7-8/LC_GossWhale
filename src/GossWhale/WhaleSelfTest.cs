@@ -14,8 +14,8 @@ namespace GossWhale
     /// <summary>Debug builds only. With --gw-test, once the ship has landed (solo host): spawns a whale 35 m ahead and checks,
     /// in order: its size and that it floats; that its glow changes colour; that it leaves the player alone; that its touch
     /// hurts nobody while calm; a blast against its body (the mod's own check, as when the game's blast misses it) takes
-    /// BlastHits off; a blast near the player makes it go after the player, and then its touch hurts only that player; it comes
-    /// down at the player; an Old Bird's blast (if an Old Bird can be spawned) makes it go after the Old Bird; and it dies and
+    /// BlastHits off; a blast near the player makes it go after the player, and then its touch hurts only that player; a wall
+    /// put in front of it while it chases makes it climb or go round; it comes down at the player; an Old Bird's blast (if an Old Bird can be spawned) makes it go after the Old Bird; and it dies and
     /// falls. Lines "GW FACT/PASS/FAIL"; the totals in BepInEx/gw-selftest.txt; pictures BepInEx/gw-N-*.png. Never touches
     /// the player: the hits are checked through the mechanic's own decision, and it's killed before it reaches them.</summary>
     internal static partial class WhaleSelfTest
@@ -155,6 +155,25 @@ namespace GossWhale
                 Check(mech.GrudgePlayerId == (int)Me.playerClientId, "everyone knows who it's angry at", mech.GrudgePlayerId.ToString());
                 dmg = 40;
                 Check(mech.OnHitPlayer(Me, ref dmg) && dmg == 40, "its touch hurts that player (a Thumper's hit)", dmg.ToString());
+                // 4b (0.1.5). a wall 20 m tall right in front of its snout while it chases: it climbs over or goes round it
+                // (a rock it pushed its head into and stayed against for 6+ s, filmed 2026-12-19)
+                {
+                    var wfwd = Vector3.ProjectOnPlane(whale.transform.forward, Vector3.up).normalized;
+                    var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    wall.name = "GW test wall";
+                    wall.layer = 0;
+                    wall.transform.position = whale.transform.position + wfwd * (mech.Length * 0.5f + 3f) + Vector3.up * 9f;
+                    wall.transform.rotation = Quaternion.LookRotation(wfwd);
+                    wall.transform.localScale = new Vector3(14f, 22f, 2f);
+                    int events = mech.AvoidEvents;
+                    yield return Until(() => mech.AvoidEvents > events, 5f);
+                    Fact($"wall: climb {mech.ClimbTarget:0} m, lift {mech.Lift:0.0} m, going round {mech.Detouring}, {mech.AvoidEvents - events} avoid decisions");
+                    Check(mech.AvoidEvents > events && (mech.ClimbTarget > 0f || mech.Detouring), "a rock in its way while chasing: it climbs over or goes round");
+                    yield return new WaitForSeconds(2f);
+                    Fact($"wall, 2 s on: climb {mech.ClimbTarget:0} m, lift {mech.Lift:0.0} m");
+                    Object.Destroy(wall);
+                    yield return Until(() => mech.ClimbTarget <= 0f, 8f);
+                }
                 float liftBefore = mech.Lift;
                 yield return Until(() => mech.Lift < liftBefore - 3f || Vector3.Distance(whale.transform.position, Me.transform.position) < 6f, 20f);
                 Fact($"lift {liftBefore:0.0} -> {mech.Lift:0.0} m, {Vector3.Distance(whale.transform.position, Me.transform.position):0.0} m away");

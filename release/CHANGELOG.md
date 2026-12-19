@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+- It no longer gets stuck with its head in a rock while it's chasing someone. Five times a second it looks ahead along
+  its body; when a rock, cliff or building is in the way it rises over it, or goes round it to the left or right if it's
+  too tall. If it still hasn't moved for 2 s, it climbs 6 m and goes round. The log says once each time:
+  `Goss Whale: blocked by <what> while chasing; climbing N m` (or `going round left/right`).
+
 ## 0.1.4
 - New swim from blue-whale maths: a wave runs down the body, growing toward the tail (the front two thirds barely bend);
   one beat every 5.6 s cruising (0.18 Hz), faster when angry (0.24 Hz), slow and small while resting; the head and neck

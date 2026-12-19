@@ -27,7 +27,7 @@ namespace GossWhale
     {
         // modes, sent by the owner
         const int Cruise = 0, Resting = 1, Rising = 2, Angry = 3;
-        const int MsgMode = 1, MsgGrudgePlayer = 2, MsgGrudgeMonster = 3;
+        const int MsgMode = 1, MsgGrudgePlayer = 2, MsgGrudgeMonster = 3, MsgClimb = 4;
 
         internal static readonly List<GossWhaleMechanic> Alive = new List<GossWhaleMechanic>();
 
@@ -145,8 +145,16 @@ namespace GossWhale
             UpdateSwim();
         }
 
-        /// <summary>How high it wants to be, and how fast it gets there.</summary>
+        /// <summary>How high it wants to be, and how fast it gets there: the height below, raised to the owner's climb over
+        /// whatever is in its way while angry (Steer).</summary>
         float WantLift(out float speed)
+        {
+            float want = BaseLift(out speed);
+            if (mode == Angry && climbSeen > want) { want = climbSeen; speed = Mathf.Max(speed, Plugin.DiveSpeed.Value + 1f); }
+            return want;
+        }
+
+        float BaseLift(out float speed)
         {
             speed = Plugin.ClimbSpeed.Value;
             // the network's shared clock (as the glow), so every computer has it at the same height (Time.time put a joiner's 2.8 m off)
@@ -197,7 +205,8 @@ namespace GossWhale
                 m.SpeedBoost = 1f;
                 SendGrudge("p" + m.Target.playerClientId, MsgGrudgePlayer, (int)m.Target.playerClientId);
                 SetMode(Angry);
-                return false;   // the framework's chase moves it
+                Steer(m.Target.transform.position);
+                return false;   // the framework's chase moves it (Steer may send it round a rock first)
             }
             if (grudgeMonster != null)
             {
@@ -207,6 +216,7 @@ namespace GossWhale
                 SetMode(Angry);
                 if (m.currentSearch.inProgress) m.StopSearch(m.currentSearch);
                 m.SetDestinationToPosition(grudgeMonster.transform.position, checkForPath: false);
+                Steer(grudgeMonster.transform.position);
                 StrikeMonster();
                 return true;
             }
@@ -248,6 +258,7 @@ namespace GossWhale
 
         void CalmDown()
         {
+            ResetSteer();
             grudgeMonster = null;
             SendGrudge("", MsgGrudgePlayer, -1);
             SetMode(Cruise);
@@ -268,6 +279,188 @@ namespace GossWhale
                 grudgeMonster.HitEnemyOnLocalClient(Plugin.HitsOnMonsters.Value, (grudgeMonster.transform.position - Monster.transform.position).normalized, null, false, -1);
         }
 
+        // ---------------- owner, while angry: getting round rocks (0.1.5) ----------------
+        // Filmed 2026-12-19: chasing a player, it pushed its head into a rock and stayed there 6+ s. The monster itself walks
+        // the ground's navigation mesh with a small radius, so its 24 m body, floating above, isn't kept out of rocks, cliffs
+        // or buildings. Five times a second (with the owner's decisions) one box the size of its body's cross-section is swept
+        // forward from its middle to a little past its snout; when it hits something, it climbs over it if it can (the height
+        // goes to everyone as MsgClimb) or else goes round it (left or right, two angles each side, the side the target is on
+        // first). A stuck check every 2 s catches what the casts miss: hardly moved and no closer to its target while not yet
+        // on top of it means it climbs 6 m and goes round. At most 5 casts in one decision, only while angry.
+        const float ClimbMargin = 1.5f, ClimbHold = 4f, DetourTime = 3f, StuckEvery = 2f;
+        static readonly float[] Fans = { 40f, 75f };
+        static readonly Collider[] overlapHits = new Collider[8];
+        int climbSent, climbSeen;
+        float climbUntil, detourUntil, lastBlockedAt = -99f, nextStuckCheck, stuckLastDist;
+        Vector3 detourTo, stuckLastPos;
+        bool stuckArmed, loggedBlock, loggedStuck;
+        Collider lastBlocker;
+
+        // for the self-test
+        internal int AvoidEvents;
+        internal float ClimbTarget => climbSeen;
+        internal bool Detouring => Time.time < detourUntil;
+
+        void Steer(Vector3 target)
+        {
+            var m = Monster;
+            if (box == null || collision == null || m.agent == null) return;
+            float now = Time.time;
+            var sor = StartOfRound.Instance;
+            int mask = sor != null ? sor.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            var me = m.transform.position;
+            var toTarget = Vector3.ProjectOnPlane(target - me, Vector3.up);
+            float side = toTarget.magnitude;
+            var fwd = Vector3.ProjectOnPlane(m.transform.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 0.01f) fwd = toTarget;
+            if (fwd.sqrMagnitude < 0.01f) return;
+            fwd.Normalize();
+            float climbLimit = Plugin.CruiseHeight.Value + 12f;
+
+            // its body: half its length, and a cross-section trimmed at the belly so the ground right under it doesn't count
+            var half = Vector3.Scale(box.size, collision.lossyScale) * 0.5f;
+            float halfLong = Mathf.Max(half.x, half.z);
+            var cross = new Vector3(Mathf.Min(half.x, half.z) * 0.9f, Mathf.Max(0.3f, half.y - 0.5f), 0.5f);
+            var centre = collision.TransformPoint(box.center) + Vector3.up * 0.5f;
+            float belly0 = centre.y - 0.5f - half.y - me.y - lift;   // its belly's height above the monster's feet, less the lift
+            float reach = halfLong + 2f + m.agent.speed;
+
+            // what's ahead (the sweep), or already in its head (a sweep misses what it starts inside)
+            Collider what = null; Vector3 at = Vector3.zero;
+            if (Sweep(centre, fwd, cross, reach, mask, out var hit)) { what = hit.collider; at = hit.point; }
+            else
+            {
+                var headAt = centre + fwd * (halfLong * 0.5f);
+                what = Overlaps(headAt, new Vector3(cross.x, cross.y, halfLong * 0.5f), fwd, mask);
+                at = headAt;
+            }
+
+            if (what != null)
+            {
+                lastBlockedAt = now; lastBlocker = what;
+                // the top of what's in the way, straight down onto it from high above
+                float topY = Physics.Raycast(new Vector3(at.x, Mathf.Max(at.y, centre.y) + 60f, at.z), Vector3.down, out var top, 200f, mask, QueryTriggerInteraction.Ignore)
+                    ? top.point.y : what.bounds.max.y;
+                float needed = topY + ClimbMargin - me.y - belly0;
+                if (needed <= climbLimit && needed > lift + 0.3f)
+                {
+                    SetClimb(needed);
+                    AvoidEvents++;
+                    if (!loggedBlock) { loggedBlock = true; Plugin.Log.LogInfo($"Goss Whale: blocked by {Name(what)} while chasing; climbing {needed - lift:0} m"); }
+                }
+                else if (now >= detourUntil)
+                {
+                    string way = GoRound(centre, fwd, toTarget, cross, reach, halfLong, mask, me);
+                    if (way == null) { way = "right"; SetClimb(climbLimit); }
+                    AvoidEvents++;
+                    if (!loggedBlock) { loggedBlock = true; Plugin.Log.LogInfo($"Goss Whale: blocked by {Name(what)} while chasing; going round {way}"); }
+                }
+                else SetClimb(lift);   // keeps its height while it goes round
+            }
+
+            // stuck: hardly moved and no closer in StuckEvery seconds, while not yet over its target
+            if (now >= nextStuckCheck)
+            {
+                bool stuck = stuckArmed && side > Plugin.DiveDistance.Value * 0.35f && m.agent.speed > 0.5f
+                    && Vector3.Distance(me, stuckLastPos) < 1.5f && stuckLastDist - side < 1f;
+                float moved = Vector3.Distance(me, stuckLastPos);
+                stuckArmed = true; stuckLastPos = me; stuckLastDist = side; nextStuckCheck = now + StuckEvery;
+                if (stuck)
+                {
+                    lastBlockedAt = now;
+                    float up = Mathf.Min(lift + 6f, climbLimit);
+                    SetClimb(up);
+                    string way = GoRound(centre, fwd, toTarget, cross, reach, halfLong, mask, me) ?? ForceRound(fwd, toTarget, halfLong, me);
+                    AvoidEvents++;
+                    if (!loggedStuck) { loggedStuck = true; Plugin.Log.LogInfo($"Goss Whale: blocked by {(lastBlocker != null ? Name(lastBlocker) : "nothing it can see")} while chasing (stuck: {moved:0.0} m in {StuckEvery:0} s); climbing {up - lift:0} m and going round {way}"); }
+                }
+            }
+
+            // going round: head for the detour point until it's there or the time is up (the chase takes over after)
+            if (now < detourUntil)
+            {
+                if (Vector3.ProjectOnPlane(detourTo - me, Vector3.up).magnitude < 3f) detourUntil = 0f;
+                else m.SetDestinationToPosition(detourTo, checkForPath: false);
+            }
+
+            // the climb lasts ClimbHold after the last block, and ends only once its body fits at its usual height
+            if (climbSent > 0 && now >= climbUntil)
+            {
+                float baseLift = BaseLift(out _);
+                var bodyAt = centre + Vector3.up * (baseLift - lift);
+                if (Overlaps(bodyAt, new Vector3(cross.x, cross.y, halfLong * 0.9f), fwd, mask) != null) climbUntil = now + 1f;
+                else { climbSent = 0; m.SendToAll(MsgClimb, 0); }
+            }
+            // while it's still below the climb, it slows right down instead of pushing on into the rock
+            if (climbSeen > 0 && lift < climbSeen - 1f) m.SpeedBoost = Mathf.Min(m.SpeedBoost, 0.35f);
+
+            // one log line per occurrence: the next one starts after a spell with nothing in the way
+            if ((loggedBlock || loggedStuck) && now - lastBlockedAt > ClimbHold + 1f && now >= detourUntil && climbSent == 0) { loggedBlock = loggedStuck = false; lastBlocker = null; }
+        }
+
+        static bool Sweep(Vector3 from, Vector3 dir, Vector3 cross, float dist, int mask, out RaycastHit hit)
+            => Physics.BoxCast(from, cross, dir, out hit, Quaternion.LookRotation(dir), dist, mask, QueryTriggerInteraction.Ignore) && !Ignored(hit.collider);
+
+        static Collider Overlaps(Vector3 at, Vector3 halfSize, Vector3 dir, int mask)
+        {
+            int n = Physics.OverlapBoxNonAlloc(at, halfSize, overlapHits, Quaternion.LookRotation(dir), mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (!Ignored(overlapHits[i])) return overlapHits[i];
+            return null;
+        }
+
+        /// <summary>Players and monsters aren't rocks (they're not on these layers anyway; this is in case a mod puts them there).</summary>
+        static bool Ignored(Collider c) => c == null || c.GetComponentInParent<EnemyAI>() != null || c.GetComponentInParent<PlayerControllerB>() != null;
+
+        static string Name(Collider c) => c == null ? "nothing" : c.name;
+
+        /// <summary>Tries the fans, the target's side first; the first clear way gets a detour point on the navigation mesh.
+        /// Returns "left" or "right", or null when every way is blocked.</summary>
+        string GoRound(Vector3 centre, Vector3 fwd, Vector3 toTarget, Vector3 cross, float reach, float halfLong, int mask, Vector3 me)
+        {
+            float pref = Vector3.Cross(fwd, toTarget).y >= 0f ? 1f : -1f;   // + = the target is to its right
+            foreach (float a in Fans)
+                foreach (float s in new[] { pref, -pref })
+                {
+                    var dir = Quaternion.Euler(0f, a * s, 0f) * fwd;
+                    if (Sweep(centre, dir, cross, reach, mask, out _)) continue;
+                    if (!DetourTo(me + dir * (halfLong * 2f + 4f))) continue;
+                    return s > 0f ? "right" : "left";
+                }
+            return null;
+        }
+
+        string ForceRound(Vector3 fwd, Vector3 toTarget, float halfLong, Vector3 me)
+        {
+            float s = Vector3.Cross(fwd, toTarget).y >= 0f ? 1f : -1f;
+            DetourTo(me + Quaternion.Euler(0f, 75f * s, 0f) * fwd * (halfLong * 2f + 4f));
+            return s > 0f ? "right" : "left";
+        }
+
+        bool DetourTo(Vector3 point)
+        {
+            if (!UnityEngine.AI.NavMesh.SamplePosition(point, out var nh, 10f, UnityEngine.AI.NavMesh.AllAreas)) return false;
+            detourTo = nh.position; detourUntil = Time.time + DetourTime;
+            Monster.SetDestinationToPosition(detourTo, checkForPath: false);
+            return true;
+        }
+
+        /// <summary>Owner: raises the climb (never lowers it; it's let go in Steer) and holds it ClimbHold seconds.</summary>
+        void SetClimb(float height)
+        {
+            climbUntil = Mathf.Max(climbUntil, Time.time + ClimbHold);
+            int v = Mathf.CeilToInt(Mathf.Clamp(height, 0f, Plugin.CruiseHeight.Value + 12f));
+            if (v <= climbSent) return;
+            climbSent = v;
+            Monster.SendToAll(MsgClimb, v);
+        }
+
+        void ResetSteer()
+        {
+            if (climbSent != 0) Monster.SendToAll(MsgClimb, 0);
+            climbSent = 0; detourUntil = 0f; stuckArmed = false; nextStuckCheck = 0f;
+            loggedBlock = loggedStuck = false; lastBlocker = null;
+        }
+
         void SetMode(int m) { if (mode == m) return; Monster.SendToAll(MsgMode, m); }
         void SendGrudge(string key, int code, int value) { if (sentGrudge == key) return; sentGrudge = key; Monster.SendToAll(code, value); }
 
@@ -277,7 +470,10 @@ namespace GossWhale
             {
                 case MsgMode:
                     mode = value;
-                    if (mode != Angry) { grudgePlayerId = -1; grudgeMonsterSeen = null; if (!Monster.IsOwner) Monster.targetPlayer = null; }
+                    if (mode != Angry) { grudgePlayerId = -1; grudgeMonsterSeen = null; climbSeen = 0; if (!Monster.IsOwner) Monster.targetPlayer = null; }
+                    break;
+                case MsgClimb:
+                    climbSeen = value;
                     break;
                 case MsgGrudgePlayer:
                     grudgePlayerId = value; grudgeMonsterSeen = null;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+- New swim from blue-whale maths: a wave runs down the body, growing toward the tail (the front two thirds barely bend);
+  one beat every 5.6 s cruising (0.18 Hz), faster when angry (0.24 Hz), slow and small while resting; the head and neck
+  stay one rigid piece with a small nod; the flukes pitch a quarter beat ahead of their up-down stroke; a slight surge
+  twice a beat. Needs Monster Framework 0.1.16 (it banks into turns with the framework's Swim gait and no walking bob).
+
 ## 0.1.3
 - As long as the ship (about 24 m) by default: new setting Size / ShipLengths = 1 (the old LengthVsShip = 0.5 line in
   settings files is no longer read).

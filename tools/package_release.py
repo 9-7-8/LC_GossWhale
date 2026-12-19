@@ -16,7 +16,7 @@ manifest = {
     "version_number": version,
     "website_url": "https://github.com/9-7-8/LC_GossWhale",
     "description": "A huge glowing whale drifts over the moons and rests on the ground now and then. It leaves everyone alone, and fights back only against whoever hurts it, Old Birds included. Built on Monster Framework.",
-    "dependencies": ["BepInEx-BepInExPack-5.4.2305", "Evaisa-LethalLib-1.2.0", "9_7_8-Monster_Framework-0.1.14"],
+    "dependencies": ["BepInEx-BepInExPack-5.4.2305", "Evaisa-LethalLib-1.2.0", "9_7_8-Monster_Framework-0.1.16"],
 }
 assert len(manifest["description"]) <= 250, len(manifest["description"])
 

@@ -50,7 +50,6 @@ namespace GossWhale
         MaterialPropertyBlock block;
         HDAdditionalLightData lightData; Light light;
         // swimming
-        readonly List<(Transform t, Quaternion rest, float amp, float lag)> swimBones = new List<(Transform, Quaternion, float, float)>();
 
         static float shipLength = -1f;
 
@@ -179,7 +178,7 @@ namespace GossWhale
             // nose up as it rises, down as it sinks
             float climbing = Mathf.Clamp(want - h, -3f, 3f);
             pitch = Mathf.Lerp(pitch, -climbing * 4f, 2f * dt);
-            if (model != null) { model.localPosition = modelRest + up; model.localRotation = Quaternion.Euler(pitch, 0f, 0f) * modelRot; }
+            if (model != null) { model.localPosition = modelRest + up + modelRot * Vector3.forward * surge; model.localRotation = Quaternion.Euler(pitch, 0f, 0f) * modelRot; }
             if (collision != null) collision.localPosition = collisionRest + up;
             if (scan != null) scan.localPosition = scanRest + up;
             if (eye != null) eye.localPosition = eyeRest + up;
@@ -457,31 +456,106 @@ namespace GossWhale
             }
         }
 
-        /// <summary>Its spine bones (Bone.002 at the tail to Bone.005; Bone.006 is the head, renamed Head) and the tail flukes
-        /// (backfin, lowerbackfin) wave up and down as it swims, like a real whale's tail, bigger towards the tail.</summary>
+        /// <summary>The swim, from the owner's blue-whale maths (2026-12-19; its sources:
+        /// Gough et al., J. Exp. Biol. 224(13) 2021 for the beat frequency; the 0.2 L tail-beat amplitude scaling, Nature
+        /// Communications 2023; cetacean skull and fused neck; flipper hydrofoils). Body position s runs 0 at the snout to 1 at
+        /// the fluke notch. The spine's up-down offset, in body lengths, is a travelling wave with an envelope growing as s³:
+        ///   y(s,t) = A · E(s) · sin(2π(s/λ − f·t)),  E(s) = e0 + (1 − e0)·s³,  e0 = 0.03,  λ = 1 body length,  A = 0.1 (half-amplitude)
+        /// so the front two thirds barely bend and the rear third does the work. Each spine bone is turned to the curve's slope,
+        /// atan(∂y/∂s), at the middle of its segment (turns are relative, so the body keeps its length). The head and neck are one
+        /// rigid piece (fused neck vertebrae) that follows the front's slope, plus a 1.5° nod a little behind the beat. The flukes
+        /// are a flat foil on the peduncle: on top of the peduncle's slope they pitch θ0 = 20° with the pitch leading the heave by
+        /// a quarter beat (cos against the heave's sin), which keeps them angled into their path. Beat frequency f = 0.18 Hz
+        /// cruising (a 5.6 s beat), 0.24 Hz when angry (a blue whale's lunge), slow and small while it rests; the forward surge
+        /// wobbles twice a beat (thrust peaks twice). The whale has no flipper bones, so its flippers stay still, which is right for
+        /// steady swimming.</summary>
         void SetUpSwim()
         {
             if (model == null) return;
-            var bones = model.GetComponentsInChildren<Transform>(true);
-            void Add(string name, float amp, float lag) { var b = bones.FirstOrDefault(t => t.name == name); if (b != null) swimBones.Add((b, b.localRotation, amp, lag)); }
-            Add("Bone.005", 2f, 0.0f); Add("Bone.004", 3f, 0.6f); Add("Bone.003", 4.5f, 1.2f); Add("Bone.002", 6f, 1.8f);
-            foreach (var t in bones) { var n = t.name.ToLowerInvariant(); if (n.Contains("backfin")) swimBones.Add((t, t.localRotation, 10f, 2.4f)); }
+            var all = model.GetComponentsInChildren<Transform>(true);
+            var picked = new List<Transform>();
+            foreach (var n in new[] { "Head", "Bone.006", "Bone.005", "Bone.004", "Bone.003", "Bone.002", "Bone.001", "Bone" })
+            {
+                var b = all.FirstOrDefault(t => t.name == n);
+                if (b != null && !picked.Contains(b)) picked.Add(b);
+            }
+            foreach (var t in all) if (t.name.ToLowerInvariant().Contains("backfin") && !picked.Contains(t)) picked.Add(t);
+            // where each bone sits along the body: its position along the model's forward axis, against the mesh's front and back
+            var fwd = model.forward;
+            float front = float.MinValue, back = float.MaxValue;
+            foreach (var sk in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (sk.sharedMesh == null) continue;
+                var b = sk.sharedMesh.bounds;
+                for (int k = 0; k < 8; k++)
+                {
+                    var c = b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
+                    float d = Vector3.Dot(sk.transform.TransformPoint(c), fwd);
+                    front = Mathf.Max(front, d); back = Mathf.Min(back, d);
+                }
+            }
+            if (front <= back) foreach (var t in picked) { float d = Vector3.Dot(t.position, fwd); front = Mathf.Max(front, d); back = Mathf.Min(back, d); }
+            float len = Mathf.Max(0.01f, front - back);
+            float S(Transform t) => Mathf.Clamp01((front - Vector3.Dot(t.position, fwd)) / len);
+            // parents first, so each bone's turn can be taken relative to what its swimming ancestors already did
+            picked.Sort((a, b) => Depth(a).CompareTo(Depth(b)));
+            foreach (var t in picked)
+            {
+                var n = t.name.ToLowerInvariant();
+                int kind = n.Contains("backfin") ? 2 : (n == "head" || n == "bone.006") ? 1 : 0;
+                // the segment a bone turns runs to its first picked child (or any child), so its slope is taken at the middle
+                var child = picked.FirstOrDefault(c => c.parent == t) ?? (t.childCount > 0 ? t.GetChild(0) : null);
+                float s0 = S(t), s1 = child != null ? S(child) : s0;
+                float s = kind == 2 ? 1f : 0.5f * (s0 + s1);
+                Transform swimParent = null;
+                for (var p = t.parent; p != null && p != model; p = p.parent) if (picked.Contains(p)) { swimParent = p; break; }
+                swimBones.Add(new SwimBone { T = t, Rest = t.localRotation, S = s, Kind = kind, Parent = swimParent });
+            }
             if (swimBones.Count == 0) Plugin.Log.LogWarning("Goss Whale: no spine or fluke bones found, so it won't swim");
+            else Plugin.Log.LogInfo("Goss Whale swim: " + string.Join(", ", swimBones.Select(b => $"{b.T.name} s={b.S:0.00}{(b.Kind == 1 ? " head" : b.Kind == 2 ? " fluke" : "")}")));
         }
 
-        float swimPhase;
+        static int Depth(Transform t) { int d = 0; for (var p = t; p != null; p = p.parent) d++; return d; }
+
+        class SwimBone { public Transform T; public Quaternion Rest; public float S; public int Kind; public Transform Parent; public float Applied; }
+        readonly List<SwimBone> swimBones = new List<SwimBone>();
+        float swimPhase, swimFreq = 0.18f, swimAmp = 1f;
+        float surge;   // metres along the body, in the model holder's space
+        const float E0 = 0.03f, Lambda = 1f, HalfAmp = 0.1f, FlukePitch = 20f, HeadNod = 1.5f;
+
+        /// <summary>The spine's slope at s (in body lengths per body length) for wave phase ph (beats).</summary>
+        static float Slope(float s, float ph, float a)
+        {
+            float phi = 2f * Mathf.PI * (s / Lambda - ph);
+            float e = E0 + (1f - E0) * s * s * s, de = 3f * (1f - E0) * s * s;
+            return a * (de * Mathf.Sin(phi) + e * (2f * Mathf.PI / Lambda) * Mathf.Cos(phi));
+        }
+
         void UpdateSwim()
         {
             if (swimBones.Count == 0 || model == null) return;
-            float strength = Plugin.SwimStrength.Value * (mode == Resting && lift < 0.5f ? 0.15f : 1f) * (mode == Angry ? 1.5f : 1f);
-            swimPhase += Time.deltaTime * (mode == Angry ? 1.6f : 0.9f);
-            var right = model.right;   // a whale's tail beats up and down: it turns about the body's side axis
-            foreach (var (t, rest, amp, lag) in swimBones)
+            bool down = mode == Resting && lift < 0.5f;
+            float wantF = down ? 0.06f : mode == Angry ? 0.24f : 0.18f;
+            float wantA = Plugin.SwimStrength.Value * (down ? 0.2f : 1f);
+            swimFreq = Mathf.MoveTowards(swimFreq, wantF, 0.05f * Time.deltaTime);
+            swimAmp = Mathf.MoveTowards(swimAmp, wantA, 0.5f * Time.deltaTime);
+            swimPhase = Mathf.Repeat(swimPhase + swimFreq * Time.deltaTime, 1000f);
+            float a = HalfAmp * swimAmp;
+            var right = model.right;   // the tail beats up and down: bones turn about the body's side axis
+            var applied = new Dictionary<Transform, float>();
+            foreach (var b in swimBones)
             {
-                if (t == null || t.parent == null) continue;
-                var axis = t.parent.InverseTransformDirection(right);
-                t.localRotation = Quaternion.AngleAxis(Mathf.Sin(swimPhase * Mathf.PI * 2f * 0.5f - lag) * amp * strength, axis) * rest;
+                if (b.T == null || b.T.parent == null) continue;
+                float target;
+                if (b.Kind == 1) target = Mathf.Atan(Slope(0f, swimPhase, a)) * Mathf.Rad2Deg + HeadNod * swimAmp * Mathf.Sin(2f * Mathf.PI * (swimPhase - 0.05f));
+                else if (b.Kind == 2) target = Mathf.Atan(Slope(1f, swimPhase, a)) * Mathf.Rad2Deg + FlukePitch * swimAmp * Mathf.Cos(2f * Mathf.PI * (1f / Lambda - swimPhase));
+                else target = Mathf.Atan(Slope(b.S, swimPhase, a)) * Mathf.Rad2Deg;
+                float inherited = b.Parent != null && applied.TryGetValue(b.Parent, out var pa) ? pa : 0f;
+                applied[b.T] = target;
+                b.T.localRotation = Quaternion.AngleAxis(target - inherited, b.T.parent.InverseTransformDirection(right)) * b.Rest;
             }
+            // forward surge, twice a beat (thrust peaks twice), about 1% of its length
+            surge = 0.005f * Length * swimAmp * Mathf.Sin(4f * Mathf.PI * swimPhase);
         }
 
         // ---------------- death ----------------

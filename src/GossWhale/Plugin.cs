@@ -19,7 +19,7 @@ namespace GossWhale
     [BepInDependency(MonsterFramework.Plugin.Guid)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.gosswhale", Name = "Goss Whale", Version = "0.1.3";
+        public const string Guid = "nine78.gosswhale", Name = "Goss Whale", Version = "0.1.4";
         internal static ManualLogSource Log;
         internal static MonsterType Type;
 
@@ -87,6 +87,7 @@ namespace GossWhale
                 Spawns = "All = 12",            // how common it is against a moon's other outside monsters
                 PowerLevel = 0f,                // her spec: adds nothing to a moon's monster budget (game code: power 0 never blocks or uses it)
                 MaxCount = 1,                   // one whale over a moon at a time
+                Gait = Gait.Swim,               // framework 0.1.16: no walking bob; banks into its turns (its mechanic bends the body)
                 Behaviour = HuntStyle.Neutral,  // her spec: neutral until hurt; nothing hunts it
                 Mechanic = typeof(GossWhaleMechanic),
                 DeathLine = "Picked a fight with a Goss Whale.",   //

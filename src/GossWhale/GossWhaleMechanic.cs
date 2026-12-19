@@ -444,7 +444,7 @@ namespace GossWhale
                 var n = t.name;
                 if (n.IndexOf("tree", System.StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("pine", System.StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("bush", System.StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("foliage", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
-                if (t.parent == null || t.GetComponent<Terrain>() != null) break;
+                if (t.parent == null || t.GetComponent("Terrain") != null) break;
             }
             return false;
         }

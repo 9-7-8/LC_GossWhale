@@ -292,6 +292,10 @@ namespace GossWhale
         static readonly Collider[] overlapHits = new Collider[8];
         int climbSent, climbSeen;
         float climbUntil, detourUntil, lastBlockedAt = -99f, nextStuckCheck, stuckLastDist;
+        // 0.1.6: a climb is held at most MaxClimb seconds, then none for ClimbRest; near the target with a clear line it dives
+        const float MaxClimb = 8f, ClimbRest = 3f;
+        float climbStarted = -1f, noClimbUntil;
+        bool loggedDive;
         Vector3 detourTo, stuckLastPos;
         bool stuckArmed, loggedBlock, loggedStuck;
         Collider lastBlocker;
@@ -316,6 +320,27 @@ namespace GossWhale
             if (fwd.sqrMagnitude < 0.01f) return;
             fwd.Normalize();
             float climbLimit = Plugin.CruiseHeight.Value + 12f;
+
+            // 0.1.6: close enough to dive, and nothing solid on the straight line from its head to the target: let any climb
+            // go and dive, even if its body brushes a tree on the way down (a 24 m body among trees never "fits" otherwise)
+            if (side <= Plugin.DiveDistance.Value)
+            {
+                var headPos = collision.TransformPoint(box.center) + fwd * (Mathf.Max(box.size.x * collision.lossyScale.x, box.size.z * collision.lossyScale.z) * 0.5f);
+                bool clear = !Physics.Linecast(headPos, target + Vector3.up * 1f, out var lh, mask, QueryTriggerInteraction.Ignore) || Ignored(lh.collider);
+                if (clear)
+                {
+                    if (climbSent > 0) { ReleaseClimb(now, 0f); if (!loggedDive) { loggedDive = true; Plugin.Log.LogInfo($"Goss Whale: clear line to its target {side:0} m away; dropping the climb and diving"); } }
+                    detourUntil = 0f;
+                    return;
+                }
+            }
+            else loggedDive = false;
+            // 0.1.6: no climb is held more than MaxClimb seconds, whatever is in the way
+            if (climbSent > 0 && climbStarted >= 0f && now - climbStarted > MaxClimb)
+            {
+                ReleaseClimb(now, ClimbRest);
+                Plugin.Log.LogInfo($"Goss Whale: climbed for {MaxClimb:0} s; coming back down");
+            }
 
             // its body: half its length, and a cross-section trimmed at the belly so the ground right under it doesn't count
             var half = Vector3.Scale(box.size, collision.lossyScale) * 0.5f;
@@ -389,7 +414,7 @@ namespace GossWhale
                 float baseLift = BaseLift(out _);
                 var bodyAt = centre + Vector3.up * (baseLift - lift);
                 if (Overlaps(bodyAt, new Vector3(cross.x, cross.y, halfLong * 0.9f), fwd, mask) != null) climbUntil = now + 1f;
-                else { climbSent = 0; m.SendToAll(MsgClimb, 0); }
+                else ReleaseClimb(now, 0f);
             }
             // while it's still below the climb, it slows right down instead of pushing on into the rock
             if (climbSeen > 0 && lift < climbSeen - 1f) m.SpeedBoost = Mathf.Min(m.SpeedBoost, 0.35f);
@@ -409,7 +434,20 @@ namespace GossWhale
         }
 
         /// <summary>Players and monsters aren't rocks (they're not on these layers anyway; this is in case a mod puts them there).</summary>
-        static bool Ignored(Collider c) => c == null || c.GetComponentInParent<EnemyAI>() != null || c.GetComponentInParent<PlayerControllerB>() != null;
+        static bool Ignored(Collider c) => c == null || c.GetComponentInParent<EnemyAI>() != null || c.GetComponentInParent<PlayerControllerB>() != null || IsTree(c);
+
+        /// <summary>0.1.6: trees don't block it (it brushes through them); only rock, ground and buildings do.</summary>
+        static bool IsTree(Collider c)
+        {
+            for (var t = c.transform; t != null; t = t.parent)
+            {
+                var n = t.name;
+                if (n.IndexOf("tree", System.StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("pine", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("bush", System.StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("foliage", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (t.parent == null || t.GetComponent<Terrain>() != null) break;
+            }
+            return false;
+        }
 
         static string Name(Collider c) => c == null ? "nothing" : c.name;
 
@@ -447,15 +485,24 @@ namespace GossWhale
         /// <summary>Owner: raises the climb (never lowers it; it's let go in Steer) and holds it ClimbHold seconds.</summary>
         void SetClimb(float height)
         {
+            if (Time.time < noClimbUntil) return;
             climbUntil = Mathf.Max(climbUntil, Time.time + ClimbHold);
             int v = Mathf.CeilToInt(Mathf.Clamp(height, 0f, Plugin.CruiseHeight.Value + 12f));
             if (v <= climbSent) return;
+            if (climbSent == 0) climbStarted = Time.time;
             climbSent = v;
             Monster.SendToAll(MsgClimb, v);
         }
 
+        void ReleaseClimb(float now, float rest)
+        {
+            if (climbSent != 0) Monster.SendToAll(MsgClimb, 0);
+            climbSent = 0; climbUntil = 0f; climbStarted = -1f; noClimbUntil = now + rest;
+        }
+
         void ResetSteer()
         {
+            climbStarted = -1f; noClimbUntil = 0f; loggedDive = false;
             if (climbSent != 0) Monster.SendToAll(MsgClimb, 0);
             climbSent = 0; detourUntil = 0f; stuckArmed = false; nextStuckCheck = 0f;
             loggedBlock = loggedStuck = false; lastBlocker = null;

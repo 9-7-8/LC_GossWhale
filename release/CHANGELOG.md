@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.6
+- After climbing over something it now comes back down to dive at its target: once it's within its dive distance and nothing solid is on the straight line to the target, it lets the climb go, even if its body brushes a tree. Trees no longer count as obstacles, and no climb is held more than 8 s (then none for 3 s).
+
 ## 0.1.5
 - It no longer gets stuck with its head in a rock while it's chasing someone. Five times a second it looks ahead along
   its body; when a rock, cliff or building is in the way it rises over it, or goes round it to the left or right if it's

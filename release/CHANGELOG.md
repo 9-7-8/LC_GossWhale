@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.7
+- With Extermination Crew, the Goss Whale is a tier A monster (it was tier D, where it was far harder to kill than anything else and kept moons from being cleared). It ships an ecstats.json with its real numbers: 40 health, 40 damage every 3 s.
+
 ## 0.1.6
 - After climbing over something it now comes back down to dive at its target: once it's within its dive distance and nothing solid is on the straight line to the target, it lets the climb go, even if its body brushes a tree. Trees no longer count as obstacles, and no climb is held more than 8 s (then none for 3 s).
 

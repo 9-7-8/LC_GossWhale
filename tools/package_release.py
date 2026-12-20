@@ -52,8 +52,9 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     z.write(at("LICENSE"), "LICENSE")
     z.write(dll, plug + "GossWhale.dll")
     z.write(bundle, plug + "gosswhale")
+    z.write(at("release", "ecstats.json"), plug + "ecstats.json")   # 0.1.7: Extermination Crew's tier A for the whale
 print("PACKAGE", out, os.path.getsize(out) // 1024, "KB; description", len(manifest["description"]), "characters")
-expected = {"manifest.json", "icon.png", "README.md", "CHANGELOG.md", "LICENSE", plug + "GossWhale.dll", plug + "gosswhale"}
+expected = {"manifest.json", "icon.png", "README.md", "CHANGELOG.md", "LICENSE", plug + "GossWhale.dll", plug + "gosswhale", plug + "ecstats.json"}
 with zipfile.ZipFile(out) as z:
     assert set(z.namelist()) == expected, z.namelist()
     for i in z.infolist():

@@ -1,5 +1,7 @@
 # Goss Whale
 
+> **Moved.** This mod now lives in [LC_MonsterFramework/monsters/GossWhale](https://github.com/9-7-8/LC_MonsterFramework/tree/main/monsters/GossWhale), with its history. New releases are tagged there (`Goss_Whale-v<version>`, first: [Goss_Whale-v0.1.7](https://github.com/9-7-8/LC_MonsterFramework/releases/tag/Goss_Whale-v0.1.7)). This repo is archived; its old releases stay for packs that still name them.
+
 A monster for Lethal Company, built on [Monster Framework](https://github.com/9-7-8/LC_MonsterFramework).
 
 A huge, gentle whale floats through the sky over the moons, and now and then it comes down to rest on the ground.
